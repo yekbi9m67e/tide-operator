@@ -40,11 +40,14 @@ A diagram placeholder for the rendered version lives in
 
 Resolution rules, in order:
 
-1. All windows are compiled; an unknown day, a bad clock, or a window whose
-   end is not after its start is reported in the `Scheduled` condition.
-2. Open windows are ranked by replica count, ties by name, so the result does
+1. All windows are compiled; an unknown day or a bad clock is reported in the
+   `Scheduled` condition, as is a window whose start and end clocks are equal.
+2. A window whose end clock is earlier than its start runs past midnight and
+   stays on its start day: `wed 22:00-06:00` covers Wednesday night through
+   Thursday morning, not Tuesday night.
+3. Open windows are ranked by replica count, ties by name, so the result does
    not depend on list order.
-3. With no open window the fallback count applies.
+4. With no open window the fallback count applies.
 
 ## CRD
 
@@ -161,6 +164,20 @@ kubectl -n staging get ssc checkout-business-hours -w
 Both windows are open at 09:30 on Monday; `release-freeze` wins because 6 is
 higher. At 11:00 the count drops to 4 until 19:00, then to the fallback.
 
+A window may run past midnight. A nightly batch period that starts on Sunday
+and ends Monday morning is written with the start day only:
+
+```yaml
+  windows:
+    - name: nightly-batch
+      days: [sun]
+      start: "22:00"
+      end: "06:00"
+      replicas: 8
+```
+
+It applies from Sunday 22:00 until Monday 06:00, then the fallback returns.
+
 ## Layout
 
 ```
@@ -182,8 +199,6 @@ controller be driven at a fixed instant.
 
 ## Limitations
 
-- Windows may not cross midnight yet; overnight on-call periods need two
-  entries.
 - Only workloads exposing `spec.replicas` are supported.
 - Deleting a schedule mid-window leaves the target at the last applied count.
 
