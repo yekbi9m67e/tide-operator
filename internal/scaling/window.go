@@ -43,7 +43,8 @@ type Target struct {
 	Window   string
 }
 
-// Compile validates specs and resolves their day and clock syntax.
+// Compile validates specs and resolves their day and clock syntax. An end
+// clock before the start clock means the window runs past midnight.
 func Compile(specs []platformv1alpha1.ScalingWindow) ([]Window, error) {
 	windows := make([]Window, 0, len(specs))
 	for i, spec := range specs {
@@ -68,8 +69,6 @@ func Compile(specs []platformv1alpha1.ScalingWindow) ([]Window, error) {
 			return nil, fmt.Errorf("window %q: replicas must not be negative", name)
 		case start == end:
 			return nil, fmt.Errorf("window %q: start and end are equal", name)
-		case end < start:
-			return nil, fmt.Errorf("window %q: end %s is before start %s", name, spec.End, spec.Start)
 		}
 		windows = append(windows, Window{
 			Name:     name,
@@ -139,15 +138,11 @@ func Resolve(windows []Window, fallback int32, now time.Time) Target {
 
 	at := time.Duration(now.Hour())*time.Hour + time.Duration(now.Minute())*time.Minute
 	for _, window := range ordered {
-		if window.active(now.Weekday(), at) {
+		if window.activeWithin(now.Weekday(), at) {
 			return Target{Replicas: window.Replicas, Window: window.Name}
 		}
 	}
 	return Target{Replicas: fallback}
-}
-
-func (w Window) active(day time.Weekday, at time.Duration) bool {
-	return w.Days[day] && at >= w.Start && at < w.End
 }
 
 // NextTransition reports how long until a window opens or closes. Callers use
@@ -157,16 +152,25 @@ func NextTransition(windows []Window, now time.Time) time.Duration {
 	for _, window := range windows {
 		for offset := 0; offset <= 7; offset++ {
 			day := now.AddDate(0, 0, offset)
-			if !window.Days[day.Weekday()] {
-				continue
-			}
 			midnight := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, now.Location())
-			for _, edge := range []time.Duration{window.Start, window.End} {
-				if delta := midnight.Add(edge).Sub(now); delta > 0 && delta < next {
-					next = delta
+			if window.Days[day.Weekday()] {
+				next = closer(next, midnight.Add(window.Start), now)
+				if !window.wraps() {
+					next = closer(next, midnight.Add(window.End), now)
 				}
+			}
+			// A window that wraps closes on the morning after a selected day.
+			if window.wraps() && window.Days[day.AddDate(0, 0, -1).Weekday()] {
+				next = closer(next, midnight.Add(window.End), now)
 			}
 		}
 	}
 	return next
+}
+
+func closer(current time.Duration, edge, now time.Time) time.Duration {
+	if delta := edge.Sub(now); delta > 0 && delta < current {
+		return delta
+	}
+	return current
 }
