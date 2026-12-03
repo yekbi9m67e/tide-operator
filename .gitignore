@@ -1,0 +1,19 @@
+# binaries
+/bin/
+/tide-operator
+manager
+
+# test and coverage output
+*.test
+*.out
+coverage.html
+
+# editor and OS noise
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# local cluster artifacts
+kubeconfig
+.env
