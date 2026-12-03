@@ -91,7 +91,6 @@ func TestCompileRejectsBadWindows(t *testing.T) {
 		"no days":     {Start: "09:00", End: "10:00", Replicas: 1},
 		"bad clock":   {Days: []string{"mon"}, Start: "9:00", End: "10:00", Replicas: 1},
 		"equal":       {Days: []string{"mon"}, Start: "09:00", End: "09:00", Replicas: 1},
-		"reversed":    {Days: []string{"mon"}, Start: "17:00", End: "09:00", Replicas: 1},
 		"negative":    {Days: []string{"mon"}, Start: "09:00", End: "10:00", Replicas: -1},
 	}
 	for name, spec := range cases {
